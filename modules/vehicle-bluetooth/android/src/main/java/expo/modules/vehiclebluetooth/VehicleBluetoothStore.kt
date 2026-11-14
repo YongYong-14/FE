@@ -55,10 +55,10 @@ internal object VehicleBluetoothStore {
     if (event?.optString("id") == id) prefs.edit().remove("pending").commit()
   }
 
-  /** 아직 앱이 처리하지 않은 연결 해제 이벤트가 있는지. */
-  fun pendingDisconnect(context: Context): Boolean {
+  /** 아직 앱이 처리하지 않은 연결 해제 이벤트의 id. 없거나 다시 연결됐으면 null. */
+  fun pendingDisconnectId(context: Context): String? {
     val event = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("pending", null)?.let { JSONObject(it) }
-    return event != null && !event.optBoolean("connected", true)
+    return if (event != null && !event.optBoolean("connected", true)) event.optString("id") else null
   }
 
   @Synchronized

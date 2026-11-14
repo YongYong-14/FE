@@ -14,6 +14,11 @@ import android.os.Looper
 
 /** Android가 허용하는 ACL 이벤트만 받는다. 앱을 강제로 앞에 띄우지 않는다. */
 class VehicleBluetoothReceiver : BroadcastReceiver() {
+  private companion object {
+    /** 연결하는 순간 잠깐 끊겼다가 다시 붙는 경우를 주차로 알리지 않도록 기다리는 시간. */
+    const val DISCONNECT_GRACE_MS = 2000L
+  }
+
   override fun onReceive(context: Context, intent: Intent) {
     if (!VehicleBluetoothStore.permitted(context)) return
     val connected = when (intent.action) {
@@ -31,14 +36,24 @@ class VehicleBluetoothReceiver : BroadcastReceiver() {
       VehicleBluetoothNotifier.cancel(context)
       return
     }
-    // 앱이 화면에 있으면 앱이 직접 위치 확인을 열므로 알림을 띄우지 않는다.
-    // 처음 상태만 확인된 경우(주차 이벤트 없음)에도 알리지 않는다.
-    if (VehicleBluetoothStore.pendingDisconnect(context) && !VehicleBluetoothNotifier.foreground())
-      VehicleBluetoothNotifier.showParkingDetected(context)
-    runCatching { captureLocation(context, address) }
+    // 알림 대기와 위치 측정이 모두 끝날 때까지 수신 처리를 유지한다.
+    val pending = goAsync()
+    val tasks = java.util.concurrent.atomic.AtomicInteger(1)
+    val release = { if (tasks.decrementAndGet() == 0) pending.finish() }
+    runCatching { captureLocation(context, address, { tasks.incrementAndGet() }, release) }
+    // 처음 상태만 확인된 경우(주차 이벤트 없음)에는 알리지 않는다.
+    val eventId = VehicleBluetoothStore.pendingDisconnectId(context)
+    if (eventId == null) { release(); return }
+    Handler(Looper.getMainLooper()).postDelayed({
+      // 그 사이 다시 연결됐거나 앱이 이미 처리했으면 알리지 않는다.
+      // 앱이 화면에 있으면 앱이 직접 위치 확인을 열므로 알림을 띄우지 않는다.
+      if (VehicleBluetoothStore.pendingDisconnectId(context) == eventId && !VehicleBluetoothNotifier.foreground())
+        VehicleBluetoothNotifier.showParkingDetected(context)
+      release()
+    }, DISCONNECT_GRACE_MS)
   }
 
-  private fun captureLocation(context: Context, address: String) {
+  private fun captureLocation(context: Context, address: String, hold: () -> Unit, release: () -> Unit) {
     val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     if (!fine) return
     val foreground = VehicleBluetoothNotifier.foreground()
@@ -58,11 +73,11 @@ class VehicleBluetoothReceiver : BroadcastReceiver() {
       manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
       else -> return
     }
-    val pending = goAsync()
+    hold()
     val handler = Handler(Looper.getMainLooper())
     val cancellation = CancellationSignal()
     val ended = java.util.concurrent.atomic.AtomicBoolean(false)
-    val finish = { if (ended.compareAndSet(false, true)) { cancellation.cancel(); pending.finish() } }
+    val finish = { if (ended.compareAndSet(false, true)) { cancellation.cancel(); release() } }
     handler.postDelayed({ finish() }, 7000)
     try {
       manager.getCurrentLocation(provider, cancellation, context.mainExecutor) { location ->

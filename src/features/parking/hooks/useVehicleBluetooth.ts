@@ -5,6 +5,12 @@ import { useSession } from '@/features/auth';
 import { isNativeDeviceMode, nativeBluetooth } from '@/services/device/bluetooth';
 import { locationPermission } from '@/services/device/location';
 
+/**
+ * 연결 해제를 주차로 받아들이기 전에 기다리는 시간.
+ * 기기를 연결하는 순간 잠깐 끊겼다가 다시 붙는 경우를 주차로 처리하지 않는다.
+ */
+const DISCONNECT_GRACE_MS = 2000;
+
 /** OS 이벤트는 Android 저장소에 보관하며, 앱 복귀 후 최신 이벤트만 소비한다. */
 export function useVehicleBluetooth({
   ready,
@@ -33,6 +39,7 @@ export function useVehicleBluetooth({
     let active = true;
     let queue = Promise.resolve();
     let subscription: { remove(): void } | undefined;
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
     const sync = () => {
       queue = queue
         .then(async () => {
@@ -47,14 +54,24 @@ export function useVehicleBluetooth({
               ? await nativeBluetooth.refresh()
               : await nativeBluetooth.snapshot();
           if (!active) return;
+          const before = current.current.device;
+          const event =
+            enabled && bluetoothPermission === 'granted' && status.event?.address === address
+              ? status.event
+              : null;
+          const graceLeft =
+            event && !event.connected ? DISCONNECT_GRACE_MS - (Date.now() - event.at) : 0;
+          const waiting = graceLeft > 0;
           const patch = {
             bluetoothPermission,
             locationPermission: location,
             bluetoothEnabled: status.enabled,
-            vehicleConnected: status.connected === true,
-            vehicleConnectionKnown: status.connected !== null,
+            // 대기 중에는 화면의 연결 상태도 바꾸지 않는다.
+            vehicleConnected: waiting ? before.vehicleConnected : status.connected === true,
+            vehicleConnectionKnown: waiting
+              ? before.vehicleConnectionKnown
+              : status.connected !== null,
           };
-          const before = current.current.device;
           if (
             Object.entries(patch).some(
               ([key, value]) => before[key as keyof typeof patch] !== value,
@@ -62,8 +79,12 @@ export function useVehicleBluetooth({
           )
             await updateDevice(patch);
           if (!active) return;
-          const event = status.event;
-          if (enabled && bluetoothPermission === 'granted' && event && event.address === address) {
+          clearTimeout(graceTimer);
+          if (event && waiting) {
+            // 대기 시간 안에 다시 연결되면 이 해제는 처리되지 않고 연결 이벤트로 바뀐다.
+            // 주차 확인을 시작한 적이 없으므로 취소 안내도 뜨지 않는다.
+            graceTimer = setTimeout(sync, graceLeft);
+          } else if (event) {
             const at = new Date(event.at).toISOString();
             if (event.connected) await handlers.current.onReconnect(at);
             else await handlers.current.onDisconnect(at, event.lastConnectedAt);
@@ -100,6 +121,7 @@ export function useVehicleBluetooth({
       subscription?.remove();
       appState.remove();
       clearInterval(interval);
+      clearTimeout(graceTimer);
     };
   }, [address, enabled, isLoading, loadError, ready, updateDevice, userId, vehicleId]);
   return error;
