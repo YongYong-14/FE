@@ -24,12 +24,6 @@ export interface LoginResponse {
   agreements: { missing: AgreementType[] };
 }
 
-export interface TokenResponse {
-  accessToken: string;
-  refreshToken: string;
-  expiresIn: number;
-}
-
 export type AgreementAction = 'AGREE' | 'WITHDRAW';
 
 export interface AgreementEvent {
