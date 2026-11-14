@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { resolvePlace } from '@/services/device/location';
-import { AppText } from '@/shared/components/AppText';
-import { GeoMap, MAP_ATTRIBUTION } from '@/shared/map/GeoMap';
+import { GeoMap } from '@/shared/map/GeoMap';
+import { MapAttribution } from '@/shared/map/MapAttribution';
 import { MAP_MAX_ZOOM, MAP_MIN_ZOOM, YONGIN_MAP_CENTER } from '@/shared/map/constants';
-import { colors, spacing } from '@/shared/theme/tokens';
 import type { SelectedPlace } from '@/shared/types/location';
 import type { GpsFix } from '@/shared/types/parking';
 import { distanceMeters } from '@/shared/utils/geo';
@@ -156,20 +155,7 @@ export function ParkingLocationMap({
         </GeoMap>
       </View>
       {place ? <CenterLocationPin hint={hint} /> : null}
-      {MAP_ATTRIBUTION ? (
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel="지도 출처 OpenStreetMap"
-          style={styles.attribution}
-          onPress={() => {
-            if (MAP_ATTRIBUTION) void Linking.openURL(MAP_ATTRIBUTION.url).catch(() => undefined);
-          }}
-        >
-          <AppText variant="micro" tone="secondary">
-            {MAP_ATTRIBUTION.label}
-          </AppText>
-        </Pressable>
-      ) : null}
+      <MapAttribution />
     </View>
   );
 }
@@ -181,12 +167,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(31,99,224,0.45)',
     backgroundColor: 'rgba(31,99,224,0.14)',
-  },
-  attribution: {
-    position: 'absolute',
-    left: spacing.sm,
-    bottom: spacing.xs,
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.xs,
   },
 });

@@ -1,13 +1,13 @@
 import { useContext, useEffect, useState, type ReactNode } from 'react';
-import { Linking, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
 
-import { AppText } from '@/shared/components/AppText';
 import { MapSheetInsetContext } from '@/shared/components/MapBottomSheet';
 import { Icon } from '@/shared/components/Icon';
-import { colors, spacing } from '@/shared/theme/tokens';
+import { colors } from '@/shared/theme/tokens';
 import type { Coordinate } from '@/shared/types/location';
 import { createProjector, fitView, type Projector, type ViewSize } from '@/shared/utils/mercator';
-import { GeoMap, MAP_ATTRIBUTION } from './GeoMap';
+import { GeoMap } from './GeoMap';
+import { MapAttribution } from './MapAttribution';
 import { MAP_MAX_ZOOM, MAP_MIN_ZOOM, YONGIN_MAP_CENTER } from './constants';
 import { LocationDot } from './MapMarkers';
 
@@ -90,20 +90,7 @@ export function CoordinateMap({
         ) : null}
         {size.width > 0 && size.height > 0 ? children?.(projector) : null}
       </GeoMap>
-      {MAP_ATTRIBUTION ? (
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel="지도 출처 OpenStreetMap"
-          style={styles.attribution}
-          onPress={() => {
-            if (MAP_ATTRIBUTION) void Linking.openURL(MAP_ATTRIBUTION.url).catch(() => undefined);
-          }}
-        >
-          <AppText variant="micro" tone="secondary">
-            {MAP_ATTRIBUTION.label}
-          </AppText>
-        </Pressable>
-      ) : null}
+      <MapAttribution />
     </View>
   );
 }
@@ -119,12 +106,5 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: colors.surface,
     backgroundColor: colors.ink,
-  },
-  attribution: {
-    position: 'absolute',
-    left: spacing.sm,
-    bottom: spacing.xs,
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.xs,
   },
 });
